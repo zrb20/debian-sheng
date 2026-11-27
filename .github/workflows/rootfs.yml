@@ -1261,6 +1261,11 @@ jobs:
           if [[ "${{ steps.partition.outputs.quiet_boot_enabled }}" == "true" ]]; then
             CMDLINE="$CMDLINE quiet splash plymouth.ignore-serial-consoles fbcon=map:1"
           fi
+          # 崩溃现场转储：reserve_mem 先为 ramoops 圈一块专用物理内存（不参与内核分配，
+          # 因此 panic 时写入不会踩到其他数据），再由 ramoops.mem_name 认领同一名字。
+          # 无需修改 DT，也不需要 pstore/block 后端（block2mtd 无 _panic_write，panic 写不进）。
+          # 4MiB：record 128K x4 + console 64K + pmsg 64K。
+          CMDLINE="$CMDLINE reserve_mem=4M:4M:ramoops ramoops.mem_name=ramoops ramoops.record_size=131072 ramoops.console_size=65536 ramoops.pmsg_size=65536"
           chmod +x mkbootimg
           ./mkbootimg \
             --kernel Image.gz-dtb_sheng \
