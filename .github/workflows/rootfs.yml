@@ -1166,7 +1166,8 @@ jobs:
         if: ${{ inputs.desktop == 'KDE Plasma' }}
         run: |
           USER_HOME="$ROOTFS_MOUNT/home/${{ inputs.username }}"
-          sudo mkdir -p "$USER_HOME/.config"
+          sudo mkdir -p "$USER_HOME/.config/fcitx5"
+          sudo mkdir -p "$ROOTFS_MOUNT/etc/xdg/autostart"
 
           # Chrome 作为默认浏览器（KDE + xdg 双写）
           sudo tee "$USER_HOME/.config/kdeglobals" > /dev/null << 'EOF'
@@ -1190,10 +1191,10 @@ jobs:
           EOF
 
           # Wayland 下让 Chrome 自动选 ozone 平台（否则可能走 XWayland 或起不来）
-          sudo mkdir -p "$USER_HOME/.config"
           sudo tee "$USER_HOME/.config/chrome-flags.conf" > /dev/null << 'EOF'
           --ozone-platform-hint=auto
           EOF
+          sudo chown -R 1000:1000 "$USER_HOME/.config"
 
           # fcitx5 作为输入法（KDE 侧）
           sudo tee "$USER_HOME/.config/kcminputrc" > /dev/null << 'EOF'
@@ -1233,6 +1234,7 @@ jobs:
           X-GNOME-Autostart-enabled=true
           NoDisplay=true
           EOF
+          sudo chown -R 1000:1000 "$USER_HOME"
           echo "✓ KDE defaults configured"
 
       - name: "Install KDE Plasma Plymouth Settings"
