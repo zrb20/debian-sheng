@@ -1139,10 +1139,101 @@ jobs:
           fi
           sudo chroot "$ROOTFS_MOUNT" apt-get install -y \
             "$PLASMA_PACKAGE" plasma-workspace plasma-nm \
-            sddm konsole firefox-esr \
-            dolphin kate \
+            sddm konsole \
+            dolphin kate ark gwenview okular \
+            plasma-pa powerdevil kscreen bluedevil \
+            plasma-discover plasma-discover-backend-fwupd \
+            xdg-desktop-portal-kde xdg-utils \
+            fonts-noto-cjk \
+            fcitx5 fcitx5-chinese-addons fcitx5-frontend-qt6 \
+            fcitx5-frontend-gtk3 fcitx5-config-qt \
             pipewire-alsa
           echo "✓ KDE Plasma installed"
+
+      - name: "Install Google Chrome (default browser)"
+        if: ${{ inputs.desktop == 'KDE Plasma' }}
+        run: |
+          sudo curl -fL --retry 3 -o /tmp/chrome.deb \
+            https://dl.google.com/linux/direct/google-chrome-stable_current_arm64.deb
+          sudo cp /tmp/chrome.deb "$ROOTFS_MOUNT/tmp/chrome-install.deb"
+          sudo chroot "$ROOTFS_MOUNT" bash -c "
+            apt-get install -y /tmp/chrome-install.deb 2>&1 || apt-get install -f -y
+            rm -f /tmp/chrome-install.deb
+          "
+          echo "✓ Google Chrome installed"
+
+      - name: "Configure KDE defaults (browser / IME / autologin)"
+        if: ${{ inputs.desktop == 'KDE Plasma' }}
+        run: |
+          USER_HOME="$ROOTFS_MOUNT/home/${{ inputs.username }}"
+          sudo mkdir -p "$USER_HOME/.config"
+
+          # Chrome 作为默认浏览器（KDE + xdg 双写）
+          sudo tee "$USER_HOME/.config/kdeglobals" > /dev/null << 'EOF'
+          [General]
+          BrowserApplication=google-chrome.desktop
+          TerminalApplication=konsole
+          SingleClick=false
+          EOF
+
+          sudo tee "$USER_HOME/.config/mimeapps.list" > /dev/null << 'EOF'
+          [Default Applications]
+          text/html=google-chrome.desktop
+          x-scheme-handler/http=google-chrome.desktop
+          x-scheme-handler/https=google-chrome.desktop
+          application/xhtml+xml=google-chrome.desktop
+
+          [Added Associations]
+          text/html=google-chrome.desktop;
+          x-scheme-handler/http=google-chrome.desktop;
+          x-scheme-handler/https=google-chrome.desktop;
+          EOF
+
+          # Wayland 下让 Chrome 自动选 ozone 平台（否则可能走 XWayland 或起不来）
+          sudo mkdir -p "$USER_HOME/.config"
+          sudo tee "$USER_HOME/.config/chrome-flags.conf" > /dev/null << 'EOF'
+          --ozone-platform-hint=auto
+          EOF
+
+          # fcitx5 作为输入法（KDE 侧）
+          sudo tee "$USER_HOME/.config/kcminputrc" > /dev/null << 'EOF'
+          [General]
+          InputMethod=fcitx
+          EOF
+          sudo tee "$USER_HOME/.config/fcitx5/profile" > /dev/null << 'EOF'
+          [Groups/0]
+          Name=Default
+          Default Layout=us
+          DefaultIM=pinyin
+
+          [Groups/0/Items/0]
+          Name=keyboard-us
+          Layout=
+
+          [Groups/0/Items/1]
+          Name=pinyin
+          Layout=
+
+          [GroupOrder]
+          0=Default
+          EOF
+
+          sudo tee "$ROOTFS_MOUNT/etc/environment" > /dev/null << 'EOF'
+          GTK_IM_MODULE=fcitx
+          QT_IM_MODULE=fcitx
+          XMODIFIERS=@im=fcitx
+          SDL_IM_MODULE=fcitx
+          EOF
+
+          sudo tee "$ROOTFS_MOUNT/etc/xdg/autostart/fcitx5.desktop" > /dev/null << 'EOF'
+          [Desktop Entry]
+          Name=Fcitx 5
+          Exec=fcitx5
+          Type=Application
+          X-GNOME-Autostart-enabled=true
+          NoDisplay=true
+          EOF
+          echo "✓ KDE defaults configured"
 
       - name: "Install KDE Plasma Plymouth Settings"
         if: ${{ inputs.desktop == 'KDE Plasma' && steps.partition.outputs.quiet_boot_enabled == 'true' }}
